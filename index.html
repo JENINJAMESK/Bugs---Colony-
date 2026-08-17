@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Bugs Colony - Jensmagik</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#2B1B12">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700;9..144,900&family=Work+Sans:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap');
+
+  :root{
+    --soil-deep:#2B1B12;
+    --soil-mid:#4A3222;
+    --soil-light:#6B4A30;
+    --amber:#E8A33D;
+    --amber-bright:#F5BE5C;
+    --moss:#6B8F4E;
+    --moss-light:#8CB86A;
+    --parchment:#F0E6D2;
+    --coral:#D65A4A;
+    --sky-day:#8FC4E0;
+    --sky-night:#1B2440;
+  }
+
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none;}
+  html,body{margin:0; padding:0; height:100%; overflow:hidden; background:var(--soil-deep); font-family:'Work Sans',sans-serif; color:var(--parchment);}
+
+  #app{position:fixed; inset:0; display:flex; flex-direction:column;}
+
+  /* ---------- HUD ---------- */
+  #hud{
+    display:flex; align-items:center; gap:14px;
+    padding:10px 12px; background:linear-gradient(180deg,#3A2718,#2B1B12);
+    border-bottom:2px solid var(--soil-light);
+    z-index:20; flex-shrink:0; overflow-x:auto;
+  }
+  .resource{display:flex; align-items:center; gap:6px; font-family:'Space Mono',monospace; font-size:14px; white-space:nowrap;}
+  .resource .dot{width:9px; height:9px; border-radius:50%; flex-shrink:0;}
+  .dot.food{background:var(--amber-bright);}
+  .dot.water{background:#5AA8C9;}
+  .dot.material{background:#B08968;}
+  .dot.pop{background:var(--moss-light);}
+  #hudSpacer{flex:1;}
+  #colonyName{
+    font-family:'Fraunces',serif; font-weight:700; font-size:15px; color:var(--amber-bright);
+    letter-spacing:0.3px; white-space:nowrap;
+  }
+
+  /* ---------- Scene (hero) ---------- */
+  #scene{
+    position:relative; flex:1; overflow:hidden;
+    background:linear-gradient(180deg, var(--sky-day) 0%, var(--sky-day) 14%, var(--soil-light) 14%, var(--soil-mid) 45%, var(--soil-deep) 100%);
+    transition:background 2s ease;
+  }
+  #scene.night{background:linear-gradient(180deg, var(--sky-night) 0%, var(--sky-night) 14%, #3A2718 14%, var(--soil-mid) 45%, var(--soil-deep) 100%);}
+  #grassLine{position:absolute; left:0; right:0; top:14%; height:6px; background:repeating-linear-gradient(90deg, var(--moss) 0 4px, var(--moss-light) 4px 8px); }
+  #sun{
+    position:absolute; top:4%; width:26px; height:26px; border-radius:50%;
+    background:radial-gradient(circle, var(--amber-bright), var(--amber));
+    box-shadow:0 0 24px var(--amber-bright); transition:left 4s linear, opacity 1s;
+  }
+
+  #grid{
+    position:absolute; left:50%; top:18%; transform:translateX(-50%);
+    display:grid; gap:3px;
+  }
+  .tile{
+    width:44px; height:44px; border-radius:5px; position:relative;
+    display:flex; align-items:center; justify-content:center; font-size:20px;
+    background:var(--soil-mid); border:1px solid rgba(0,0,0,0.25);
+    transition:background .3s, transform .15s;
+    cursor:pointer;
+  }
+  .tile.locked{background:transparent; border:1px dashed rgba(240,230,210,0.15); cursor:default;}
+  .tile.locked:active{transform:none;}
+  .tile.dug{background:#3A2818; box-shadow:inset 0 0 8px rgba(0,0,0,0.5);}
+  .tile.diggable{background:var(--soil-light); box-shadow:0 0 0 2px var(--amber-bright) inset;}
+  .tile.diggable:active{transform:scale(0.92);}
+  .tile .room-icon{font-size:20px;}
+  .tile .badge{
+    position:absolute; bottom:-2px; right:-2px; background:var(--moss); color:var(--soil-deep);
+    font-family:'Space Mono',monospace; font-size:9px; font-weight:700; border-radius:8px;
+    padding:1px 4px; line-height:1.3;
+  }
+
+  #toast{
+    position:absolute; left:50%; top:8px; transform:translateX(-50%);
+    background:rgba(43,27,18,0.95); border:1px solid var(--amber); color:var(--parchment);
+    padding:8px 16px; border-radius:20px; font-size:13px; z-index:30;
+    opacity:0; pointer-events:none; transition:opacity .3s, top .3s;
+  }
+  #toast.show{opacity:1; top:16px;}
+
+  /* ---------- Bottom panel ---------- */
+  #panel{
+    flex-shrink:0; background:linear-gradient(180deg,#3A2718,#2B1B12);
+    border-top:2px solid var(--soil-light); z-index:20;
+  }
+  #tabs{display:flex; border-bottom:1px solid var(--soil-light);}
+  .tab{
+    flex:1; text-align:center; padding:10px 4px; font-size:12px; font-weight:600;
+    color:rgba(240,230,210,0.55); border-bottom:2px solid transparent; cursor:pointer;
+  }
+  .tab.active{color:var(--amber-bright); border-bottom-color:var(--amber-bright);}
+  #panelBody{padding:10px 12px; max-height:34vh; overflow-y:auto;}
+
+  .buildRow{
+    display:flex; align-items:center; gap:10px; padding:8px 6px; border-radius:10px;
+    background:rgba(240,230,210,0.04); margin-bottom:7px;
+  }
+  .buildRow .icon{font-size:22px; width:30px; text-align:center;}
+  .buildRow .info{flex:1; min-width:0;}
+  .buildRow .info .name{font-family:'Fraunces',serif; font-weight:700; font-size:14px; color:var(--parchment);}
+  .buildRow .info .desc{font-size:11px; color:rgba(240,230,210,0.6); margin-top:1px;}
+  .buildRow .cost{font-family:'Space Mono',monospace; font-size:11px; color:var(--amber-bright); margin-top:2px;}
+  .buildRow button{
+    font-family:'Work Sans',sans-serif; font-weight:600; font-size:12px;
+    background:var(--moss); color:var(--soil-deep); border:none; border-radius:16px;
+    padding:8px 14px; flex-shrink:0;
+  }
+  .buildRow button:disabled{background:#5a5142; color:rgba(240,230,210,0.4);}
+  .buildRow button.locked-btn{background:var(--soil-light); color:rgba(240,230,210,0.5);}
+
+  /* Monetization */
+  .monetRow{
+    display:flex; align-items:center; gap:10px; padding:10px; border-radius:10px;
+    background:linear-gradient(90deg, rgba(232,163,61,0.15), rgba(232,163,61,0.05));
+    border:1px solid rgba(232,163,61,0.35); margin-bottom:8px;
+  }
+  .monetRow .icon{font-size:22px;}
+  .monetRow .info{flex:1;}
+  .monetRow .info .name{font-weight:600; font-size:13px; color:var(--amber-bright);}
+  .monetRow .info .desc{font-size:11px; color:rgba(240,230,210,0.6);}
+  .monetRow button{
+    background:var(--amber); color:var(--soil-deep); border:none; border-radius:16px;
+    font-weight:700; font-size:12px; padding:8px 14px;
+  }
+
+  #firstRunOverlay{
+    position:absolute; inset:0; background:rgba(20,12,8,0.92); z-index:50;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px;
+  }
+  #firstRunOverlay h1{font-family:'Fraunces',serif; font-size:30px; color:var(--amber-bright); margin:0 0 6px;}
+  #firstRunOverlay p{font-size:14px; color:rgba(240,230,210,0.75); max-width:280px; line-height:1.5; margin:0 0 20px;}
+  #firstRunOverlay button{
+    background:var(--moss); color:var(--soil-deep); border:none; border-radius:24px;
+    font-family:'Fraunces',serif; font-weight:700; font-size:16px; padding:12px 34px;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div id="hud">
+    <div id="colonyName">Bugs Colony - Jensmagik</div>
+    <div id="hudSpacer"></div>
+    <div class="resource"><span class="dot food"></span><span id="rFood">0</span></div>
+    <div class="resource"><span class="dot water"></span><span id="rWater">0</span></div>
+    <div class="resource"><span class="dot material"></span><span id="rMaterial">0</span></div>
+    <div class="resource"><span class="dot pop"></span><span id="rPop">0</span>/<span id="rPopCap">0</span></div>
+  </div>
+
+  <div id="scene">
+    <div id="sun"></div>
+    <div id="grassLine"></div>
+    <div id="grid"></div>
+    <div id="toast"></div>
+  </div>
+
+  <div id="panel">
+    <div id="tabs">
+      <div class="tab active" data-tab="dig">Dig</div>
+      <div class="tab" data-tab="bugs">Bugs</div>
+      <div class="tab" data-tab="tech">Tech</div>
+      <div class="tab" data-tab="boost">Boosts</div>
+    </div>
+    <div id="panelBody"></div>
+  </div>
+
+  <div id="firstRunOverlay">
+    <h1>🐜 Bugs Colony</h1>
+    <p>A tiny queen and three workers, one patch of soil, and the whole underground waiting to be dug. Build tunnels, grow your colony, survive the seasons.</p>
+    <button id="startBtn">Start Digging</button>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   BUG COLONY — core game logic
+   Vanilla JS, no external deps beyond Google Fonts.
+   Save data persists via localStorage (works once packaged
+   as a real app; falls back gracefully if unavailable).
+   ========================================================= */
+
+const GRID_COLS = 5;
+const GRID_ROWS = 6;
+const SAVE_KEY = 'bugColonySave_v1';
+
+// ---- Room / building definitions ----
+const ROOM_TYPES = {
+  empty:    { name:'Dug Tunnel', icon:'', desc:'' },
+  nursery:  { name:'Nursery', icon:'🥚', desc:'+1 population capacity', cost:{material:8}, popCap:2 },
+  pantry:   { name:'Pantry', icon:'🌰', desc:'Stores extra food, small passive trickle', cost:{material:6}, foodTrickle:0.4 },
+  cistern:  { name:'Cistern', icon:'💧', desc:'Stores water, small passive trickle', cost:{material:6}, waterTrickle:0.4 },
+  workshop: { name:'Workshop', icon:'🔨', desc:'Boosts material gathering', cost:{material:14, food:6}, unlockTech:'workshop' },
+  farm:     { name:'Leaf Farm', icon:'🍃', desc:'Passive food generation (needs Leafcutters)', cost:{material:18, water:6}, unlockTech:'farm' },
+  glow:     { name:'Glow Chamber', icon:'✨', desc:'Passive material trickle (needs Fireflies)', cost:{material:12, food:8}, unlockTech:'glow' },
+};
+
+// ---- Bug (unit) definitions ----
+const BUG_TYPES = {
+  worker:     { name:'Worker Ant', icon:'🐜', desc:'Gathers food, water & material', cost:{food:5}, gather:{food:0.3, water:0.3, material:0.2} },
+  leafcutter: { name:'Leafcutter', icon:'🐛', desc:'Boosts food gathering, unlocked via tech', cost:{food:10, material:4}, requiresTech:'farm', gather:{food:0.9} },
+  firefly:    { name:'Firefly', icon:'✨', desc:'Boosts material gathering, unlocked via tech', cost:{food:8, material:6}, requiresTech:'glow', gather:{material:0.7} },
+};
+
+// ---- Tech tree ----
+const TECH_TREE = [
+  { id:'workshop', name:'Tunnel Tools', desc:'Unlocks the Workshop room', cost:{material:20, food:10} },
+  { id:'farm', name:'Leaf Cultivation', desc:'Unlocks Leaf Farm & Leafcutter bugs', cost:{material:26, water:12}, requires:'workshop' },
+  { id:'glow', name:'Bioluminescence', desc:'Unlocks Glow Chamber & Fireflies', cost:{material:30, food:16}, requires:'workshop' },
+  { id:'expansion', name:'Deep Tunneling', desc:'Unlocks 2 extra rows of diggable soil', cost:{material:40, water:20, food:20}, requires:'farm' },
+];
+
+// ---- Default state ----
+function freshState(){
+  const tiles = [];
+  for(let r=0;r<GRID_ROWS;r++){
+    for(let c=0;c<GRID_COLS;c++){
+      const dug = (r===0 && (c===1||c===2||c===3));
+      tiles.push({ r,c, dug, room: dug ? 'empty':null });
+    }
+  }
+  return {
+    resources:{ food:20, water:20, material:15 },
+    population:3, popCap:5,
+    bugs:{ worker:3, leafcutter:0, firefly:0 },
+    tech:{},
+    tiles,
+    dayNight:0, // 0..1 cycle progress
+    lastTick: Date.now(),
+    firstRun:true,
+  };
+}
+
+let state = loadState();
+
+function loadState(){
+  try{
+    const raw = localStorage.getItem(SAVE_KEY);
+    if(raw) return Object.assign(freshState(), JSON.parse(raw));
+  }catch(e){ /* storage unavailable, use fresh */ }
+  return freshState();
+}
+function saveState(){
+  try{ localStorage.setItem(SAVE_KEY, JSON.stringify(state)); }catch(e){}
+}
+
+// ---- Toast ----
+let toastTimer=null;
+function toast(msg){
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>el.classList.remove('show'), 1800);
+}
+
+// ---- Rendering ----
+function renderHUD(){
+  document.getElementById('rFood').textContent = Math.floor(state.resources.food);
+  document.getElementById('rWater').textContent = Math.floor(state.resources.water);
+  document.getElementById('rMaterial').textContent = Math.floor(state.resources.material);
+  document.getElementById('rPop').textContent = state.population;
+  document.getElementById('rPopCap').textContent = state.popCap;
+}
+
+function tileAt(r,c){ return state.tiles.find(t=>t.r===r && t.c===c); }
+function isAdjacentToDug(r,c){
+  const deltas=[[1,0],[-1,0],[0,1],[0,-1]];
+  return deltas.some(([dr,dc])=>{
+    const t=tileAt(r+dr,c+dc);
+    return t && t.dug;
+  });
+}
+function maxDiggableRow(){
+  return state.tech.expansion ? GRID_ROWS-1 : 3;
+}
+
+function renderGrid(){
+  const grid = document.getElementById('grid');
+  grid.style.gridTemplateColumns = `repeat(${GRID_COLS}, 44px)`;
+  grid.innerHTML = '';
+  state.tiles.forEach(t=>{
+    const el = document.createElement('div');
+    el.className = 'tile';
+    if(t.r > maxDiggableRow()){
+      el.classList.add('locked');
+    } else if(t.dug){
+      el.classList.add('dug');
+      if(t.room && t.room!=='empty'){
+        const def = ROOM_TYPES[t.room];
+        el.innerHTML = `<span class="room-icon">${def.icon}</span>`;
+      }
+    } else if(isAdjacentToDug(t.r,t.c)){
+      el.classList.add('diggable');
+      el.innerHTML = `<span style="opacity:0.6;font-size:16px;">⛏️</span>`;
+    } else {
+      el.classList.add('locked');
+    }
+    el.addEventListener('click', ()=>onTileClick(t));
+    grid.appendChild(el);
+  });
+}
+
+function onTileClick(t){
+  if(t.r > maxDiggableRow()) return;
+  if(!t.dug){
+    if(!isAdjacentToDug(t.r,t.c)) return;
+    const cost = 3 + Math.floor((t.r)*1.5);
+    if(state.resources.material < cost){
+      toast(`Need ${cost} material to dig here`);
+      return;
+    }
+    state.resources.material -= cost;
+    t.dug = true;
+    t.room = 'empty';
+    toast('Tunnel dug!');
+    renderAll();
+    saveState();
+    return;
+  }
+  if(t.room === 'empty'){
+    openRoomPicker(t);
+  }
+}
+
+function openRoomPicker(t){
+  switchTab('dig');
+  toast('Choose a room below to build here, or leave as open tunnel');
+  pendingTile = t;
+  renderPanel();
+}
+let pendingTile = null;
+
+function canAfford(cost){
+  return Object.entries(cost).every(([k,v])=> state.resources[k] >= v);
+}
+function pay(cost){
+  Object.entries(cost).forEach(([k,v])=> state.resources[k]-=v);
+}
+
+// ---- Panel tabs ----
+let activeTab = 'dig';
+function switchTab(tab){
+  activeTab = tab;
+  document.querySelectorAll('.tab').forEach(el=>{
+    el.classList.toggle('active', el.dataset.tab===tab);
+  });
+  renderPanel();
+}
+
+function renderPanel(){
+  const body = document.getElementById('panelBody');
+  body.innerHTML = '';
+
+  if(activeTab==='dig'){
+    if(pendingTile){
+      const hint = document.createElement('div');
+      hint.style.cssText='font-size:12px;color:var(--amber-bright);margin-bottom:8px;';
+      hint.textContent = `Building in tunnel (row ${pendingTile.r+1}, col ${pendingTile.c+1})`;
+      body.appendChild(hint);
+    }
+    Object.entries(ROOM_TYPES).forEach(([key,def])=>{
+      if(key==='empty') return;
+      const locked = def.unlockTech && !state.tech[def.unlockTech];
+      const row = document.createElement('div');
+      row.className='buildRow';
+      row.innerHTML = `
+        <div class="icon">${def.icon}</div>
+        <div class="info">
+          <div class="name">${def.name}</div>
+          <div class="desc">${def.desc}</div>
+          <div class="cost">${formatCost(def.cost)}</div>
+        </div>
+        <button ${locked?'class="locked-btn" disabled':''} data-room="${key}">${locked?'Locked':'Build'}</button>
+      `;
+      const btn = row.querySelector('button');
+      if(!locked){
+        btn.disabled = !pendingTile || !canAfford(def.cost);
+        btn.addEventListener('click', ()=>{
+          if(!pendingTile) { toast('Tap an open tunnel first'); return; }
+          if(!canAfford(def.cost)){ toast('Not enough resources'); return; }
+          pay(def.cost);
+          pendingTile.room = key;
+          if(def.popCap) state.popCap += def.popCap;
+          toast(`${def.name} built!`);
+          pendingTile = null;
+          renderAll();
+          saveState();
+        });
+      }
+      body.appendChild(row);
+    });
+  }
+
+  if(activeTab==='bugs'){
+    Object.entries(BUG_TYPES).forEach(([key,def])=>{
+      const locked = def.requiresTech && !state.tech[def.requiresTech];
+      const row = document.createElement('div');
+      row.className='buildRow';
+      row.innerHTML = `
+        <div class="icon">${def.icon}</div>
+        <div class="info">
+          <div class="name">${def.name} <span style="color:rgba(240,230,210,0.5);font-weight:400;">×${state.bugs[key]}</span></div>
+          <div class="desc">${def.desc}</div>
+          <div class="cost">${formatCost(def.cost)}</div>
+        </div>
+        <button ${locked?'class="locked-btn" disabled':''}>${locked?'Locked':'Hatch'}</button>
+      `;
+      const btn = row.querySelector('button');
+      if(!locked){
+        btn.disabled = state.population>=state.popCap || !canAfford(def.cost);
+        btn.addEventListener('click', ()=>{
+          if(state.population>=state.popCap){ toast('Build a Nursery for more population capacity'); return; }
+          if(!canAfford(def.cost)){ toast('Not enough resources'); return; }
+          pay(def.cost);
+          state.bugs[key]++;
+          state.population++;
+          toast(`${def.name} hatched!`);
+          renderAll();
+          saveState();
+        });
+      }
+      body.appendChild(row);
+    });
+  }
+
+  if(activeTab==='tech'){
+    TECH_TREE.forEach(t=>{
+      const done = !!state.tech[t.id];
+      const lockedByReq = t.requires && !state.tech[t.requires];
+      const row = document.createElement('div');
+      row.className='buildRow';
+      row.innerHTML = `
+        <div class="icon">${done?'✅':'🔬'}</div>
+        <div class="info">
+          <div class="name">${t.name}</div>
+          <div class="desc">${t.desc}${lockedByReq?' — requires '+TECH_TREE.find(x=>x.id===t.requires).name:''}</div>
+          <div class="cost">${done?'Researched':formatCost(t.cost)}</div>
+        </div>
+        <button ${done||lockedByReq?'disabled class="locked-btn"':''}>${done?'Done':'Research'}</button>
+      `;
+      const btn = row.querySelector('button');
+      if(!done && !lockedByReq){
+        btn.disabled = !canAfford(t.cost);
+        btn.addEventListener('click', ()=>{
+          if(!canAfford(t.cost)){ toast('Not enough resources'); return; }
+          pay(t.cost);
+          state.tech[t.id]=true;
+          toast(`Researched: ${t.name}`);
+          renderAll();
+          saveState();
+        });
+      }
+      body.appendChild(row);
+    });
+  }
+
+  if(activeTab==='boost'){
+    // ---- Monetization hooks ----
+    const adRow = document.createElement('div');
+    adRow.className='monetRow';
+    adRow.innerHTML = `
+      <div class="icon">📺</div>
+      <div class="info">
+        <div class="name">Watch an ad</div>
+        <div class="desc">Get a free bundle of resources (rewarded video)</div>
+      </div>
+      <button id="watchAdBtn">Watch</button>
+    `;
+    adRow.querySelector('#watchAdBtn').addEventListener('click', showRewardedAd);
+    body.appendChild(adRow);
+
+    const iapRow = document.createElement('div');
+    iapRow.className='monetRow';
+    iapRow.innerHTML = `
+      <div class="icon">💎</div>
+      <div class="info">
+        <div class="name">Starter Bundle</div>
+        <div class="desc">One-time resource & cosmetic pack (in-app purchase)</div>
+      </div>
+      <button id="iapBtn">Buy</button>
+    `;
+    iapRow.querySelector('#iapBtn').addEventListener('click', showIAPPlaceholder);
+    body.appendChild(iapRow);
+
+    const note = document.createElement('div');
+    note.style.cssText='font-size:11px;color:rgba(240,230,210,0.45);margin-top:6px;line-height:1.5;';
+    note.textContent = 'These buttons are wired to placeholder functions (showRewardedAd, showIAPPlaceholder) — see the publishing guide for how to connect real AdMob ads and Play Billing.';
+    body.appendChild(note);
+  }
+}
+
+function formatCost(cost){
+  return Object.entries(cost).map(([k,v])=>`${v} ${k}`).join(' · ');
+}
+
+// ---- Placeholder monetization functions ----
+// Replace the body of these with real AdMob / Play Billing calls once wrapped in Capacitor.
+function showRewardedAd(){
+  toast('Ad watched — reward granted!');
+  state.resources.food += 8;
+  state.resources.water += 8;
+  state.resources.material += 6;
+  renderAll();
+  saveState();
+}
+function showIAPPlaceholder(){
+  toast('This would open the real purchase flow');
+}
+
+// ---- Game tick (passive resource generation) ----
+function tick(){
+  const now = Date.now();
+  let dt = (now - state.lastTick)/1000;
+  dt = Math.min(dt, 60); // cap catch-up
+  state.lastTick = now;
+
+  const g = state.bugs.worker*0 ; // noop placeholder
+  const workerGather = BUG_TYPES.worker.gather;
+  state.resources.food += state.bugs.worker*workerGather.food*dt*0.5;
+  state.resources.water += state.bugs.worker*workerGather.water*dt*0.5;
+  state.resources.material += state.bugs.worker*workerGather.material*dt*0.5;
+
+  state.resources.food += state.bugs.leafcutter*BUG_TYPES.leafcutter.gather.food*dt*0.5;
+  state.resources.material += state.bugs.firefly*BUG_TYPES.firefly.gather.material*dt*0.5;
+
+  // room trickles
+  state.tiles.forEach(t=>{
+    if(t.dug && t.room && ROOM_TYPES[t.room]){
+      const def = ROOM_TYPES[t.room];
+      if(def.foodTrickle) state.resources.food += def.foodTrickle*dt*0.5;
+      if(def.waterTrickle) state.resources.water += def.waterTrickle*dt*0.5;
+    }
+  });
+
+  // day/night cycle: full cycle every 90 seconds
+  state.dayNight = (state.dayNight + dt/90) % 1;
+  updateSky();
+
+  renderHUD();
+}
+
+function updateSky(){
+  const scene = document.getElementById('scene');
+  const sun = document.getElementById('sun');
+  const isNight = state.dayNight > 0.5;
+  scene.classList.toggle('night', isNight);
+  const pct = (state.dayNight<=0.5 ? state.dayNight/0.5 : (state.dayNight-0.5)/0.5);
+  sun.style.left = (10 + pct*80) + '%';
+  sun.style.opacity = isNight ? 0.15 : 1;
+}
+
+function renderAll(){
+  renderHUD();
+  renderGrid();
+  renderPanel();
+}
+
+// ---- Init ----
+document.querySelectorAll('.tab').forEach(el=>{
+  el.addEventListener('click', ()=>switchTab(el.dataset.tab));
+});
+
+document.getElementById('startBtn').addEventListener('click', ()=>{
+  document.getElementById('firstRunOverlay').style.display='none';
+  state.firstRun = false;
+  saveState();
+});
+if(!state.firstRun){
+  document.getElementById('firstRunOverlay').style.display='none';
+}
+
+renderAll();
+updateSky();
+setInterval(tick, 1000);
+window.addEventListener('beforeunload', saveState);
+
+if('serviceWorker' in navigator){
+  window.addEventListener('load', ()=>{
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+  });
+}
+</script>
+</body>
+</html>
